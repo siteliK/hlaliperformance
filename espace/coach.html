@@ -36,7 +36,7 @@
   async function boot() {
     const s = await API.session();
     if (!s) return login();
-    if (!(await API.isCoach())) { app.innerHTML = `<div class="card lock"><h2>Accès refusé</h2><p class="sub">Ce compte n’est pas autorisé comme coach.</p><div class="row"><button class="btn btn-g" id="out">Se déconnecter</button></div></div>`; document.getElementById('out').onclick = async () => { await API.signOut(); boot(); }; return; }
+    if (!(await API.isCoach())) { app.innerHTML = `<div class="card lock"><h2>Accès refusé</h2><p class="sub">Ce compte n’est pas autorisé comme coach.</p><p class="note num">${e((await API.session())?.email || '')} · ${e(window.HP_LAST_ERR || '')}</p><div class="row"><button class="btn btn-g" id="out">Se déconnecter</button></div></div>`; document.getElementById('out').onclick = async () => { await API.signOut(); boot(); }; return; }
     document.getElementById('topnav').innerHTML = `<button id="refresh">Actualiser</button><button id="logout">Sortir</button>`;
     document.getElementById('refresh').onclick = load;
     document.getElementById('logout').onclick = async () => { await API.signOut(); document.getElementById('topnav').innerHTML = ''; login(); };

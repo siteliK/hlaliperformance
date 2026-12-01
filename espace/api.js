@@ -52,7 +52,14 @@
     },
     async signOut() { need(); await sb.auth.signOut(); },
     async session() { need(); const { data } = await sb.auth.getSession(); return data.session ? data.session.user : null; },
-    async isCoach() { need(); const { data, error } = await sb.from('admins').select('email').limit(1); return !error && data && data.length > 0; },
+    async isCoach() {
+      need();
+      const r = await sb.rpc('is_coach');
+      if (!r.error) { window.HP_LAST_ERR = r.data ? '' : 'is_coach = false'; return !!r.data; }
+      const t = await sb.from('admins').select('email').limit(1);
+      window.HP_LAST_ERR = (r.error && r.error.message) + (t.error ? ' | ' + t.error.message : '');
+      return !t.error && t.data && t.data.length > 0;
+    },
     async listOrders() { need(); const { data, error } = await sb.from('orders').select('*').order('created_at', { ascending: false }); if (error) throw new Error(error.message); return data; },
     async updateOrder(id, patch) { need(); const { data, error } = await sb.from('orders').update(patch).eq('id', id).select().single(); if (error) throw new Error(error.message); return data; },
     async deleteOrder(id) { need(); const { error } = await sb.from('orders').delete().eq('id', id); if (error) throw new Error(error.message); }
