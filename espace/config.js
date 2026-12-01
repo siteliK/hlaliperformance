@@ -19,8 +19,8 @@ window.HP_CONFIG = {
 
   SERVICES: [
     { id: 'nutri',   name: 'Évaluation & suivi nutritionnel', desc: 'Bilan complet + programme alimentaire 7 jours + suivi 4 semaines', price: 499, active: true },
-    { id: 'coach',   name: 'Coaching en ligne',               desc: 'Programme d’entraînement + nutrition + suivi', price: null, active: false },
-    { id: 'prep',    name: 'Préparation physique',            desc: 'Force, PPG et HIIT', price: null, active: false },
-    { id: 'reeduc',  name: 'Rééducation & prévention',        desc: 'Protocoles après blessure', price: null, active: false }
+    { id: 'coach',   name: 'Coaching en ligne',               desc: 'Programme d’entraînement + nutrition + suivi', price: null, active: true },
+    { id: 'prep',    name: 'Préparation physique',            desc: 'Force, PPG et HIIT', price: null, active: true },
+    { id: 'reeduc',  name: 'Rééducation & prévention',        desc: 'Protocoles après blessure', price: null, active: true }
   ]
 };

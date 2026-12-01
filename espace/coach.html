@@ -112,7 +112,7 @@
           <div><p class="k">${e(o.code)}</p><h2>${e(c.name)}</h2></div>
           <span class="pill ${o.status}">${e(U.STATUS[o.status].label)}</span>
         </div>
-        <p class="sub">${e(o.service)} · ${e(o.price)} DH · ${e((C.PAYMENT[o.pay_method] || {}).label || o.pay_method)}</p>
+        <p class="sub">${e(o.service)} · ${e(HP_UTIL.price(o.price))} · ${e((C.PAYMENT[o.pay_method] || {}).label || o.pay_method)}</p>
         <div class="facts">
           <div><small>Téléphone</small>${e(c.phone)}</div><div><small>Ville</small>${e(c.city || '—')}</div>
           <div><small>Sexe / âge</small>${c.sex === 'F' ? 'Femme' : 'Homme'} · ${e(c.age)} ans</div>

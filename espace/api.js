@@ -69,6 +69,7 @@
 
   // ---------- outils communs ----------
   window.HP_UTIL = {
+    price: (p) => (p ? p + ' DH' : 'Sur devis'),
     esc: (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     date: (iso) => { try { return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return ''; } },
     STATUS: {
