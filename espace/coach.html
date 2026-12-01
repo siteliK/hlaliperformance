@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Espace coach · Hlali Performance</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#030c20">
+<link rel="icon" href="../media/emblem.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap hd">
+  <img src="../media/emblem.png" alt="Hlali Performance">
+  <span><b>HLALI <span>PERFORMANCE</span></b><small>Espace coach</small></span>
+  <nav id="topnav"></nav>
+</div></header>
+<div class="demo" id="demo" hidden>Mode démo : n’importe quel email / mot de passe fonctionne. Connectez Supabase dans config.js pour la version réelle.</div>
+<main class="wrap" id="app"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="plan.js"></script>
+<script>
+(function () {
+  const C = HP_CONFIG, API = HP_API, U = HP_UTIL, P = HP_PLAN, e = U.esc;
+  const app = document.getElementById('app');
+  if (!API.live) document.getElementById('demo').hidden = false;
+  const toast = (t) => { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2400); };
+  const GOAL = { perte: 'Perte de poids', prise: 'Prise de masse', maintien: 'Forme & maintien', perf: 'Performance' };
+  const ACT = { sedentaire: 'Sédentaire', leger: 'Légère', modere: 'Modérée', intense: 'Intense', athlete: 'Athlète' };
+  let orders = [], cur = null, filter = 'todo', editing = null;
+
+  async function boot() {
+    const s = await API.session();
+    if (!s) return login();
+    if (!(await API.isCoach())) { app.innerHTML = `<div class="card lock"><h2>Accès refusé</h2><p class="sub">Ce compte n’est pas autorisé comme coach.</p><div class="row"><button class="btn btn-g" id="out">Se déconnecter</button></div></div>`; document.getElementById('out').onclick = async () => { await API.signOut(); boot(); }; return; }
+    document.getElementById('topnav').innerHTML = `<button id="refresh">Actualiser</button><button id="logout">Sortir</button>`;
+    document.getElementById('refresh').onclick = load;
+    document.getElementById('logout').onclick = async () => { await API.signOut(); document.getElementById('topnav').innerHTML = ''; login(); };
+    load();
+  }
+
+  function login() {
+    app.innerHTML = `
+      <form class="card lock" id="lf">
+        <p class="k">Espace coach</p>
+        <h2>Connexion</h2>
+        <div class="f" style="margin-top:14px"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required></div>
+        <div class="f" style="margin-top:10px"><label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="current-password" required></div>
+        <div class="err" id="lerr" role="alert"></div>
+        <div class="row"><button class="btn btn-v" type="submit">Se connecter</button></div>
+      </form>`;
+    document.getElementById('lf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      try { await API.signIn(document.getElementById('em').value.trim(), document.getElementById('pw').value); boot(); }
+      catch (x) { document.getElementById('lerr').textContent = x.message; }
+    };
+  }
+
+  async function load() {
+    try { orders = await API.listOrders(); } catch (x) { toast('Erreur de chargement'); orders = []; }
+    if (cur) cur = orders.find(o => o.id === cur.id) || null;
+    inbox();
+  }
+
+  function inbox() {
+    const F = { todo: o => ['pending_payment', 'paid', 'in_progress'].includes(o.status), pending_payment: o => o.status === 'pending_payment', paid: o => ['paid', 'in_progress'].includes(o.status), sent: o => o.status === 'sent', all: () => true };
+    const list = orders.filter(F[filter]);
+    const n = (k) => orders.filter(F[k]).length;
+    app.innerHTML = `
+      <div class="inbox">
+        <div class="card">
+          <p class="k">Commandes</p>
+          <h2>${orders.length} commande${orders.length > 1 ? 's' : ''}</h2>
+          <div class="filters">${[['todo', 'À traiter'], ['pending_payment', 'Paiement'], ['paid', 'À préparer'], ['sent', 'Envoyées'], ['all', 'Toutes']].map(([k, l]) => `<button data-f="${k}" class="${filter === k ? 'on' : ''}">${l} · ${n(k)}</button>`).join('')}</div>
+          <div class="olist">${list.length ? list.map(o => `
+            <button data-id="${o.id}" class="${cur && cur.id === o.id ? 'on' : ''}">
+              <span class="t"><b>${e(o.client.name)}</b><span class="pill ${o.status}">${e(U.STATUS[o.status].label)}</span></span>
+              <small class="num">${e(o.code)} · ${e(U.date(o.created_at))}</small>
+              <small>${e(GOAL[o.client.goal] || '')} · ${e(o.client.weight)} kg</small>
+            </button>`).join('') : '<p class="sub">Aucune commande ici.</p>'}</div>
+        </div>
+        <div id="detail">${cur ? '' : '<div class="empty">Sélectionnez une commande pour voir le dossier du client.</div>'}</div>
+      </div>`;
+    app.querySelectorAll('.filters button').forEach(b => b.onclick = () => { filter = b.dataset.f; inbox(); });
+    app.querySelectorAll('.olist button').forEach(b => b.onclick = () => { cur = orders.find(o => o.id === b.dataset.id); editing = null; inbox(); if (innerWidth < 980) document.getElementById('detail').scrollIntoView({ behavior: 'smooth' }); });
+    if (cur) detail();
+  }
+
+  async function setStatus(status, extra) {
+    try { const o = await API.updateOrder(cur.id, { status, ...(extra || {}) }); Object.assign(cur, o); const i = orders.findIndex(x => x.id === cur.id); if (i >= 0) orders[i] = cur; toast(U.STATUS[status].label); inbox(); }
+    catch (x) { toast('Erreur : ' + x.message); }
+  }
+
+  function detail() {
+    const o = cur, c = o.client, box = document.getElementById('detail');
+    const wa = (m) => `https://wa.me/212${String(c.phone).replace(/\D/g, '').replace(/^0/, '').replace(/^212/, '')}?text=${encodeURIComponent(m)}`;
+    const m = P.compute(c);
+    const actions = {
+      pending_payment: `<button class="btn btn-v" id="a-paid">Paiement reçu</button><button class="btn btn-r btn-s" id="a-cancel">Annuler</button>`,
+      paid: `<button class="btn btn-v" id="a-edit">Préparer le programme</button>`,
+      in_progress: `<button class="btn btn-v" id="a-edit">Continuer le programme</button>`,
+      sent: `<button class="btn btn-g" id="a-edit">Modifier le programme</button>`,
+      cancelled: `<button class="btn btn-g" id="a-reopen">Réouvrir</button>`
+    }[o.status];
+    box.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+          <div><p class="k">${e(o.code)}</p><h2>${e(c.name)}</h2></div>
+          <span class="pill ${o.status}">${e(U.STATUS[o.status].label)}</span>
+        </div>
+        <p class="sub">${e(o.service)} · ${e(o.price)} DH · ${e((C.PAYMENT[o.pay_method] || {}).label || o.pay_method)}</p>
+        <div class="facts">
+          <div><small>Téléphone</small>${e(c.phone)}</div><div><small>Ville</small>${e(c.city || '—')}</div>
+          <div><small>Sexe / âge</small>${c.sex === 'F' ? 'Femme' : 'Homme'} · ${e(c.age)} ans</div>
+          <div><small>Taille / poids</small>${e(c.height)} cm · ${e(c.weight)} kg</div>
+          <div><small>Objectif</small>${e(GOAL[c.goal] || c.goal)}</div><div><small>Activité</small>${e(ACT[c.activity] || c.activity)}</div>
+          <div><small>Sport</small>${e(c.sport || '—')}</div><div><small>Repas / budget</small>${e(c.meals || '—')} · ${e(c.budget || '—')}</div>
+          <div class="w"><small>Santé</small>${e(c.health || '—')}</div>
+          <div class="w"><small>Allergies / exclusions</small>${e(c.allergies || '—')}</div>
+          ${c.notes ? `<div class="w"><small>Message du client</small>${e(c.notes)}</div>` : ''}
+          <div class="w"><small>Estimation automatique</small><span class="num">${m.kcal} kcal · P ${m.p} g · G ${m.c} g · L ${m.f} g · eau ${m.water} L</span></div>
+        </div>
+        <div class="row">${actions}<a class="btn btn-w btn-s" href="${wa('Bonjour ' + c.name.split(' ')[0] + ', ici ' + C.COACH_NAME + ' au sujet de votre commande ' + o.code + '.')}" target="_blank" rel="noopener">WhatsApp</a></div>
+      </div>
+      <div id="editor"></div>`;
+    const on = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
+    on('a-paid', () => setStatus('paid'));
+    on('a-cancel', () => { if (confirm('Annuler cette commande ?')) setStatus('cancelled'); });
+    on('a-reopen', () => setStatus('pending_payment'));
+    on('a-edit', () => { editing = JSON.parse(JSON.stringify(o.plan || P.draft(c))); editor(); if (o.status === 'paid') API.updateOrder(o.id, { status: 'in_progress' }).then(x => { Object.assign(cur, x); const i = orders.findIndex(y => y.id === cur.id); if (i >= 0) orders[i] = cur; inbox(); }).catch(() => {}); });
+    if (editing) editor();
+  }
+
+  function editor() {
+    const pl = editing, box = document.getElementById('editor');
+    box.innerHTML = `
+      <div class="card" style="margin-top:14px">
+        <p class="k">Programme</p>
+        <h2>Ajustez puis envoyez</h2>
+        <p class="sub">Valeurs calculées automatiquement à partir du questionnaire. Modifiez ce que vous voulez.</p>
+        <div class="kpi-edit" style="margin-top:12px">
+          ${[['kcal', 'Calories'], ['p', 'Protéines g'], ['c', 'Glucides g'], ['f', 'Lipides g'], ['water', 'Eau L']].map(([k, l]) => `<div class="f"><label for="k-${k}">${l}</label><input id="k-${k}" data-k="${k}" type="number" step="${k === 'water' ? '0.1' : '1'}" value="${e(pl[k])}"></div>`).join('')}
+        </div>
+        <div class="edit-grid">${pl.days.map((d, i) => `
+          <div class="day-edit"><b>${e(d.day)}</b>${P.MEALS.map(([k, l]) => `<div class="ml"><span>${l}</span><input data-d="${i}" data-m="${k}" value="${e(d[k] || '')}"></div>`).join('')}</div>`).join('')}
+        </div>
+        <div class="f" style="margin-top:12px"><label for="rules">Règles (une par ligne)</label><textarea id="rules" style="min-height:150px">${e((pl.rules || []).join('\n'))}</textarea></div>
+        <div class="f" style="margin-top:10px"><label for="pnote">Mot du coach (dans le programme)</label><textarea id="pnote">${e(pl.note || '')}</textarea></div>
+        <div class="f" style="margin-top:10px"><label for="cnote">Message affiché sur la page de suivi du client</label><input id="cnote" value="${e(cur.coach_note || '')}"></div>
+        <div class="row"><button class="btn btn-g" id="p-save">Enregistrer</button><button class="btn btn-g" id="p-preview">Aperçu</button><button class="btn btn-v" id="p-send">Envoyer au client</button></div>
+        <div id="preview"></div>
+      </div>`;
+    const read = () => {
+      box.querySelectorAll('[data-k]').forEach(i => pl[i.dataset.k] = +i.value);
+      box.querySelectorAll('[data-d]').forEach(i => pl.days[+i.dataset.d][i.dataset.m] = i.value.trim());
+      pl.rules = document.getElementById('rules').value.split('\n').map(s => s.trim()).filter(Boolean);
+      pl.note = document.getElementById('pnote').value.trim();
+      pl.goal = cur.client.goal;
+    };
+    const persist = async (status) => {
+      read();
+      const patch = { plan: pl, coach_note: document.getElementById('cnote').value.trim() || null };
+      if (status) patch.status = status;
+      try { const o = await API.updateOrder(cur.id, patch); Object.assign(cur, o); const i = orders.findIndex(x => x.id === cur.id); if (i >= 0) orders[i] = cur; return true; }
+      catch (x) { toast('Erreur : ' + x.message); return false; }
+    };
+    document.getElementById('p-save').onclick = async () => { if (await persist(cur.status === 'sent' ? 'sent' : 'in_progress')) toast('Programme enregistré'); };
+    document.getElementById('p-preview').onclick = () => { read(); document.getElementById('preview').innerHTML = `<div class="book">${P.render(pl, { name: cur.client.name, code: cur.code, goal: cur.client.goal })}</div>`; };
+    document.getElementById('p-send').onclick = async () => {
+      if (!(await persist('sent'))) return;
+      const c = cur.client;
+      const link = location.href.replace(/coach\.html.*$/, '') + '#suivi';
+      const msg = `Bonjour ${c.name.split(' ')[0]}, votre programme est prêt ! Ouvrez ${link} et entrez votre code ${cur.code} + les 4 derniers chiffres de votre téléphone.`;
+      editing = null; inbox(); toast('Programme envoyé');
+      window.open(`https://wa.me/212${String(c.phone).replace(/\D/g, '').replace(/^0/, '').replace(/^212/, '')}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+    };
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

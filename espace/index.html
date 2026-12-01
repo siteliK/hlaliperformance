@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Espace client · Hlali Performance</title>
+<meta name="description" content="Espace client Hlali Performance : commander votre suivi nutritionnel et suivre votre programme.">
+<meta name="theme-color" content="#030c20">
+<link rel="icon" href="../media/emblem.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap hd">
+  <a href="../" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit">
+    <img src="../media/emblem.png" alt="Hlali Performance">
+    <span><b>HLALI <span>PERFORMANCE</span></b><small>Espace client</small></span>
+  </a>
+  <nav><a href="#commander" id="nav-c">Commander</a><a href="#suivi" id="nav-s">Ma commande</a></nav>
+</div></header>
+<div class="demo" id="demo" hidden>Mode démo : les commandes restent dans ce navigateur. Connectez Supabase dans config.js pour la version réelle.</div>
+<main class="wrap" id="app"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="plan.js"></script>
+<script>
+(function () {
+  const C = HP_CONFIG, API = HP_API, U = HP_UTIL, e = U.esc;
+  const app = document.getElementById('app');
+  if (!API.live) document.getElementById('demo').hidden = false;
+  const st = { step: 1, service: null, client: {}, pay: null };
+  const toast = (t) => { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2600); };
+  const remember = (code, phone) => { try { localStorage.setItem('hp-last', JSON.stringify({ code, phone })); } catch (x) {} };
+  const last = () => { try { return JSON.parse(localStorage.getItem('hp-last') || 'null'); } catch (x) { return null; } };
+  const wa = (msg) => `https://wa.me/${C.WHATSAPP}?text=${encodeURIComponent(msg)}`;
+  const steps = (n) => `<div class="steps" aria-label="Étape ${n} sur 3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
+
+  function route() {
+    const h = location.hash.replace('#', '') || 'commander';
+    document.getElementById('nav-c').classList.toggle('on', h !== 'suivi');
+    document.getElementById('nav-s').classList.toggle('on', h === 'suivi');
+    if (h === 'suivi') viewTrack(); else viewOrder();
+    window.scrollTo(0, 0);
+  }
+
+  // ---------------- commande ----------------
+  function viewOrder() {
+    if (st.step === 1) return step1();
+    if (st.step === 2) return step2();
+    if (st.step === 3) return step3();
+  }
+
+  function step1() {
+    app.innerHTML = `
+      <p class="k">Suivi nutritionnel en ligne</p>
+      <h1>Votre programme, <em>fait pour vous.</em></h1>
+      <p class="lead">Choisissez votre formule, répondez au questionnaire, et ${e(C.COACH_NAME)} prépare votre programme personnalisé.</p>
+      <div class="card" style="margin-top:22px">
+        ${steps(1)}
+        <p class="k">Étape 1 · Formule</p>
+        <h2>Choisissez votre formule</h2>
+        <div class="svc">${C.SERVICES.map(s => `
+          <button data-id="${s.id}" class="${st.service && st.service.id === s.id ? 'on' : ''}" ${s.active ? '' : 'disabled'}>
+            <span><b>${e(s.name)}</b><small>${e(s.desc)}</small></span>
+            ${s.active && s.price ? `<span class="p">${s.price} DH</span>` : '<span class="soon">Bientôt</span>'}
+          </button>`).join('')}
+        </div>
+        <div class="row"><button class="btn btn-v" id="next1" ${st.service ? '' : 'disabled'}>Continuer</button></div>
+        <p class="note">Les autres services (massage, hijama, séances au centre) se réservent sur <a href="${wa('Bonjour, je souhaite réserver une séance.')}" target="_blank" rel="noopener">WhatsApp</a>.</p>
+      </div>`;
+    app.querySelectorAll('.svc button').forEach(b => b.onclick = () => { st.service = C.SERVICES.find(s => s.id === b.dataset.id); step1(); });
+    document.getElementById('next1').onclick = () => { st.step = 2; viewOrder(); window.scrollTo(0, 0); };
+  }
+
+  function step2() {
+    const c = st.client;
+    const v = (k) => e(c[k] || '');
+    const sel = (k, val) => c[k] === val ? 'selected' : '';
+    app.innerHTML = `
+      <div class="card">
+        ${steps(2)}
+        <p class="k">Étape 2 · Questionnaire</p>
+        <h2>Parlez-nous de vous</h2>
+        <p class="sub">Ces informations servent uniquement à préparer votre programme.</p>
+        <form class="q" id="q" novalidate>
+          <div class="sec">Vos coordonnées</div>
+          <div class="f full"><label for="name">Nom et prénom *</label><input id="name" autocomplete="name" value="${v('name')}" required></div>
+          <div class="f"><label for="phone">Téléphone (WhatsApp) *</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="06 00 00 00 00" value="${v('phone')}" required></div>
+          <div class="f"><label for="city">Ville</label><input id="city" autocomplete="address-level2" value="${v('city')}"></div>
+
+          <div class="sec">Votre profil</div>
+          <div class="f"><label for="sex">Sexe *</label><select id="sex"><option value="">Choisir</option><option value="F" ${sel('sex', 'F')}>Femme</option><option value="H" ${sel('sex', 'H')}>Homme</option></select></div>
+          <div class="f"><label for="age">Âge *</label><input id="age" type="number" inputmode="numeric" min="12" max="90" value="${v('age')}"></div>
+          <div class="f"><label for="height">Taille (cm) *</label><input id="height" type="number" inputmode="numeric" min="120" max="230" value="${v('height')}"></div>
+          <div class="f"><label for="weight">Poids (kg) *</label><input id="weight" type="number" inputmode="decimal" min="30" max="250" step="0.1" value="${v('weight')}"></div>
+          <div class="f"><label for="goal">Objectif *</label><select id="goal"><option value="">Choisir</option>
+            <option value="perte" ${sel('goal', 'perte')}>Perte de poids</option><option value="prise" ${sel('goal', 'prise')}>Prise de masse</option>
+            <option value="maintien" ${sel('goal', 'maintien')}>Forme & maintien</option><option value="perf" ${sel('goal', 'perf')}>Performance sportive</option></select></div>
+          <div class="f"><label for="activity">Activité physique *</label><select id="activity"><option value="">Choisir</option>
+            <option value="sedentaire" ${sel('activity', 'sedentaire')}>Sédentaire (bureau, peu de marche)</option>
+            <option value="leger" ${sel('activity', 'leger')}>Légère (1–2 séances / semaine)</option>
+            <option value="modere" ${sel('activity', 'modere')}>Modérée (3–4 séances / semaine)</option>
+            <option value="intense" ${sel('activity', 'intense')}>Intense (5–6 séances / semaine)</option>
+            <option value="athlete" ${sel('activity', 'athlete')}>Athlète (2 entraînements / jour)</option></select></div>
+          <div class="f full"><label for="sport">Sport pratiqué</label><input id="sport" placeholder="Football, musculation, course…" value="${v('sport')}"></div>
+
+          <div class="sec">Santé & habitudes</div>
+          <div class="f full"><label for="health">Problèmes de santé, traitements, blessures</label><textarea id="health" placeholder="Diabète, tension, thyroïde, grossesse… ou « aucun »">${v('health')}</textarea></div>
+          <div class="f full"><label for="allergies">Allergies / aliments que vous ne mangez pas</label><input id="allergies" value="${v('allergies')}"></div>
+          <div class="f"><label for="meals">Repas par jour</label><select id="meals"><option value="3" ${sel('meals', '3')}>3</option><option value="4" ${sel('meals', '4')}>4</option><option value="5" ${c.meals ? sel('meals', '5') : 'selected'}>5</option></select></div>
+          <div class="f"><label for="budget">Budget alimentation</label><select id="budget"><option value="">Choisir</option><option ${sel('budget', 'Économique')}>Économique</option><option ${sel('budget', 'Moyen')}>Moyen</option><option ${sel('budget', 'Confortable')}>Confortable</option></select></div>
+          <div class="f full"><label for="notes">Autre chose à dire au coach ?</label><textarea id="notes">${v('notes')}</textarea></div>
+          <div class="err" id="err" role="alert"></div>
+        </form>
+        <div class="row"><button class="btn btn-g" id="back2">Retour</button><button class="btn btn-v" id="next2">Continuer</button></div>
+      </div>`;
+    document.getElementById('back2').onclick = () => { collect(); st.step = 1; viewOrder(); };
+    document.getElementById('next2').onclick = () => {
+      collect();
+      const k = st.client, err = document.getElementById('err');
+      const miss = [];
+      if ((k.name || '').trim().length < 2) miss.push('nom');
+      if ((k.phone || '').replace(/\D/g, '').length < 9) miss.push('téléphone');
+      ['sex', 'age', 'height', 'weight', 'goal', 'activity'].forEach(f => { if (!k[f]) miss.push({ sex: 'sexe', age: 'âge', height: 'taille', weight: 'poids', goal: 'objectif', activity: 'activité' }[f]); });
+      if (miss.length) { err.textContent = 'À compléter : ' + miss.join(', ') + '.'; return; }
+      st.step = 3; viewOrder(); window.scrollTo(0, 0);
+    };
+  }
+  function collect() {
+    ['name', 'phone', 'city', 'sex', 'age', 'height', 'weight', 'goal', 'activity', 'sport', 'health', 'allergies', 'meals', 'budget', 'notes']
+      .forEach(id => { const el = document.getElementById(id); if (el) st.client[id] = el.value.trim(); });
+  }
+
+  function step3() {
+    const s = st.service;
+    app.innerHTML = `
+      <div class="card">
+        ${steps(3)}
+        <p class="k">Étape 3 · Paiement</p>
+        <h2>Comment souhaitez-vous payer ?</h2>
+        <p class="sub">Votre programme est préparé dès que le paiement est confirmé par le coach.</p>
+        <div class="pay">${Object.entries(C.PAYMENT).map(([k, p]) => `
+          <label><input type="radio" name="pay" value="${k}" ${st.pay === k ? 'checked' : ''}><b>${e(p.label)}</b><pre>${e(p.details)}</pre></label>`).join('')}
+        </div>
+        <div class="sum"><span>${e(s.name)}</span><span class="num">${s.price} DH</span></div>
+        <div class="err" id="err" role="alert"></div>
+        <div class="row"><button class="btn btn-g" id="back3">Retour</button><button class="btn btn-v" id="go">Valider ma commande</button></div>
+      </div>`;
+    app.querySelectorAll('input[name=pay]').forEach(r => r.onchange = () => st.pay = r.value);
+    document.getElementById('back3').onclick = () => { st.step = 2; viewOrder(); };
+    document.getElementById('go').onclick = async (ev) => {
+      const err = document.getElementById('err');
+      if (!st.pay) { err.textContent = 'Choisissez un moyen de paiement.'; return; }
+      ev.target.disabled = true; ev.target.textContent = 'Envoi…';
+      try {
+        const code = await API.createOrder(s.name, s.price, st.pay, st.client);
+        remember(code, st.client.phone);
+        done(code);
+      } catch (x) {
+        err.textContent = x.message === 'phone_invalid' ? 'Numéro de téléphone invalide.' : 'Impossible d’envoyer la commande. Vérifiez votre connexion et réessayez.';
+        ev.target.disabled = false; ev.target.textContent = 'Valider ma commande';
+      }
+    };
+  }
+
+  function done(code) {
+    const p = C.PAYMENT[st.pay];
+    const msg = `Bonjour Coach, j'ai passé la commande ${code} (${st.service.name}, ${st.service.price} DH). Paiement : ${p.label}. Je vous envoie le reçu.`;
+    app.innerHTML = `
+      <div class="card">
+        <p class="k">Commande enregistrée</p>
+        <h2>Merci ${e(st.client.name.split(' ')[0])} !</h2>
+        <p class="sub">Gardez ce code : il vous permet de suivre votre commande et de télécharger votre programme.</p>
+        <div class="code">${e(code)}</div>
+        <div class="pay"><label><b>${e(p.label)} · ${st.service.price} DH</b><pre>${e(p.details)}</pre></label></div>
+        <p class="note">Après le paiement, envoyez le reçu sur WhatsApp avec votre code. Le coach confirme et prépare votre programme.</p>
+        <div class="row"><a class="btn btn-w" href="${wa(msg)}" target="_blank" rel="noopener">Envoyer le reçu sur WhatsApp</a><a class="btn btn-g" href="#suivi">Suivre ma commande</a></div>
+      </div>`;
+    st.step = 1; st.service = null; st.pay = null; st.client = {};
+  }
+
+  // ---------------- suivi ----------------
+  function viewTrack(prefill) {
+    const l = last() || {};
+    app.innerHTML = `
+      <div class="card" style="max-width:560px;margin-inline:auto">
+        <p class="k">Suivi</p>
+        <h2>Ma commande</h2>
+        <p class="sub">Entrez votre code de commande et les 4 derniers chiffres de votre téléphone.</p>
+        <form class="q" id="tf">
+          <div class="f full"><label for="tcode">Code de commande</label><input id="tcode" autocapitalize="characters" placeholder="HP-XXXXXX" value="${e(prefill?.code || l.code || '')}"></div>
+          <div class="f full"><label for="tphone">4 derniers chiffres du téléphone</label><input id="tphone" inputmode="numeric" maxlength="4" value="${e((prefill?.phone || l.phone || '').replace(/\D/g, '').slice(-4))}"></div>
+          <div class="err" id="terr" role="alert"></div>
+          <button class="btn btn-v full" type="submit">Voir ma commande</button>
+        </form>
+      </div>
+      <div id="tres"></div>`;
+    document.getElementById('tf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const code = document.getElementById('tcode').value.trim(), ph = document.getElementById('tphone').value.trim();
+      const err = document.getElementById('terr'); err.textContent = '';
+      if (!code || ph.length < 4) { err.textContent = 'Code et 4 chiffres requis.'; return; }
+      try {
+        const o = await API.getOrder(code, ph);
+        if (!o) { err.textContent = 'Aucune commande trouvée avec ces informations.'; return; }
+        showOrder(o);
+      } catch (x) { err.textContent = 'Erreur de connexion. Réessayez.'; }
+    };
+    if ((prefill?.code || l.code) && (prefill?.phone || l.phone)) document.getElementById('tf').requestSubmit();
+  }
+
+  function showOrder(o) {
+    const s = U.STATUS[o.status] || U.STATUS.pending_payment;
+    const items = [['Commande reçue', U.date(o.created_at)], ['Paiement confirmé', 'Après réception du reçu'], ['Programme en préparation', 'Le coach prépare votre plan'], ['Programme disponible', 'À télécharger ici']];
+    const box = document.getElementById('tres');
+    box.innerHTML = `
+      <div class="card" style="max-width:560px;margin:14px auto 0">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><b class="num">${e(o.code)}</b><span class="pill ${e(o.status)}">${e(s.label)}</span></div>
+        <p class="sub">${e(o.service)} · ${e(o.price)} DH</p>
+        ${o.status === 'cancelled' ? '<p class="err">Cette commande a été annulée. Contactez le coach sur WhatsApp.</p>' : `
+        <div class="track">${items.map((it, i) => `<div class="${i + 1 < s.step || s.step === 4 ? 'done' : i + 1 === s.step ? 'now' : ''}"><i>${i + 1 < s.step || s.step === 4 ? '✓' : i + 1}</i><span><b>${it[0]}</b><small>${it[1]}</small></span></div>`).join('')}</div>`}
+        ${o.coach_note ? `<p class="note"><b>Message du coach :</b> ${e(o.coach_note)}</p>` : ''}
+        ${o.status === 'sent' && o.plan ? `<div class="row noprint"><button class="btn btn-v" id="print">Télécharger en PDF</button></div>` : ''}
+        <div class="row noprint"><a class="btn btn-w" href="${wa('Bonjour Coach, question sur ma commande ' + o.code)}" target="_blank" rel="noopener">Contacter le coach</a></div>
+      </div>
+      ${o.status === 'sent' && o.plan ? `<div class="book" style="max-width:860px;margin-inline:auto">${HP_PLAN.render(o.plan, { name: o.name, code: o.code, date: o.updated_at, goal: o.plan.goal })}</div>` : ''}`;
+    const pr = document.getElementById('print'); if (pr) pr.onclick = () => window.print();
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  window.addEventListener('hashchange', route);
+  route();
+})();
+</script>
+</body>
+</html>
