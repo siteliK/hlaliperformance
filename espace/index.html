@@ -7,7 +7,7 @@
 <meta name="description" content="Espace client Hlali Performance : commander votre suivi nutritionnel et suivre votre programme.">
 <meta name="theme-color" content="#030c20">
 
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/media/favicon-32.png?v=3"></head>
 <body>
 <header><div class="wrap hd">
@@ -22,9 +22,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js"></script>
-<script src="api.js"></script>
-<script src="plan.js"></script>
+<script src="config.js?v=4"></script>
+<script src="api.js?v=4"></script>
+<script src="plan.js?v=4"></script>
 <script>
 (function () {
   const C = HP_CONFIG, API = HP_API, U = HP_UTIL, e = U.esc;
@@ -64,7 +64,7 @@
         <div class="svc">${C.SERVICES.map(s => `
           <button data-id="${s.id}" class="${st.service && st.service.id === s.id ? 'on' : ''}" ${s.active ? '' : 'disabled'}>
             <span><b>${e(s.name)}</b><small>${e(s.desc)}</small></span>
-            ${s.active ? `<span class="p">${HP_UTIL.price(s.price)}</span>` : '<span class="soon">Bientôt</span>'}
+            ${s.active ? `<span class="p">${((HP_UTIL.price)||(p=>p?p+' DH':'Sur devis'))(s.price)}</span>` : '<span class="soon">Bientôt</span>'}
           </button>`).join('')}
         </div>
         <div class="row"><button class="btn btn-v" id="next1" ${st.service ? '' : 'disabled'}>Continuer</button></div>
@@ -144,7 +144,7 @@
         <div class="pay">${Object.entries(C.PAYMENT).map(([k, p]) => `
           <label><input type="radio" name="pay" value="${k}" ${st.pay === k ? 'checked' : ''}><b>${e(p.label)}</b><pre>${e(p.details)}</pre></label>`).join('')}
         </div>
-        <div class="sum"><span>${e(s.name)}</span><span class="num">${HP_UTIL.price(s.price)}</span></div>
+        <div class="sum"><span>${e(s.name)}</span><span class="num">${((HP_UTIL.price)||(p=>p?p+' DH':'Sur devis'))(s.price)}</span></div>
         <div class="err" id="err" role="alert"></div>
         <div class="row"><button class="btn btn-g" id="back3">Retour</button><button class="btn btn-v" id="go">Valider ma commande</button></div>
       </div>`;
@@ -167,14 +167,14 @@
 
   function done(code) {
     const p = C.PAYMENT[st.pay];
-    const msg = `Bonjour Coach, j'ai passé la commande ${code} (${st.service.name}, ${HP_UTIL.price(st.service.price)}). Paiement : ${p.label}. Je vous envoie le reçu.`;
+    const msg = `Bonjour Coach, j'ai passé la commande ${code} (${st.service.name}, ${((HP_UTIL.price)||(p=>p?p+' DH':'Sur devis'))(st.service.price)}). Paiement : ${p.label}. Je vous envoie le reçu.`;
     app.innerHTML = `
       <div class="card">
         <p class="k">Commande enregistrée</p>
         <h2>Merci ${e(st.client.name.split(' ')[0])} !</h2>
         <p class="sub">Gardez ce code : il vous permet de suivre votre commande et de télécharger votre programme.</p>
         <div class="code">${e(code)}</div>
-        <div class="pay"><label><b>${e(p.label)} · ${HP_UTIL.price(st.service.price)}</b><pre>${e(p.details)}</pre></label></div>
+        <div class="pay"><label><b>${e(p.label)} · ${((HP_UTIL.price)||(p=>p?p+' DH':'Sur devis'))(st.service.price)}</b><pre>${e(p.details)}</pre></label></div>
         <p class="note">Après le paiement, envoyez le reçu sur WhatsApp avec votre code. Le coach confirme et prépare votre programme.</p>
         <div class="row"><a class="btn btn-w" href="${wa(msg)}" target="_blank" rel="noopener">Envoyer le reçu sur WhatsApp</a><a class="btn btn-g" href="#suivi">Suivre ma commande</a></div>
       </div>`;
@@ -218,7 +218,7 @@
     box.innerHTML = `
       <div class="card" style="max-width:560px;margin:14px auto 0">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><b class="num">${e(o.code)}</b><span class="pill ${e(o.status)}">${e(s.label)}</span></div>
-        <p class="sub">${e(o.service)} · ${e(HP_UTIL.price(o.price))}</p>
+        <p class="sub">${e(o.service)} · ${e(((HP_UTIL.price)||(p=>p?p+' DH':'Sur devis'))(o.price))}</p>
         ${o.status === 'cancelled' ? '<p class="err">Cette commande a été annulée. Contactez le coach sur WhatsApp.</p>' : `
         <div class="track">${items.map((it, i) => `<div class="${i + 1 < s.step || s.step === 4 ? 'done' : i + 1 === s.step ? 'now' : ''}"><i>${i + 1 < s.step || s.step === 4 ? '✓' : i + 1}</i><span><b>${it[0]}</b><small>${it[1]}</small></span></div>`).join('')}</div>`}
         ${o.coach_note ? `<p class="note"><b>Message du coach :</b> ${e(o.coach_note)}</p>` : ''}

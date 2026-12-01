@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#030c20">
 
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="icon" href="/favicon.ico?v=3" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/media/favicon-32.png?v=3"></head>
 <body>
 <header><div class="wrap hd">
@@ -20,9 +20,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js"></script>
-<script src="api.js"></script>
-<script src="plan.js"></script>
+<script src="config.js?v=4"></script>
+<script src="api.js?v=4"></script>
+<script src="plan.js?v=4"></script>
 <script>
 (function () {
   const C = HP_CONFIG, API = HP_API, U = HP_UTIL, P = HP_PLAN, e = U.esc;
@@ -112,7 +112,7 @@
           <div><p class="k">${e(o.code)}</p><h2>${e(c.name)}</h2></div>
           <span class="pill ${o.status}">${e(U.STATUS[o.status].label)}</span>
         </div>
-        <p class="sub">${e(o.service)} · ${e(HP_UTIL.price(o.price))} · ${e((C.PAYMENT[o.pay_method] || {}).label || o.pay_method)}</p>
+        <p class="sub">${e(o.service)} · ${e(((HP_UTIL.price)||(p=>p?p+' DH':'Sur devis'))(o.price))} · ${e((C.PAYMENT[o.pay_method] || {}).label || o.pay_method)}</p>
         <div class="facts">
           <div><small>Téléphone</small>${e(c.phone)}</div><div><small>Ville</small>${e(c.city || '—')}</div>
           <div><small>Sexe / âge</small>${c.sex === 'F' ? 'Femme' : 'Homme'} · ${e(c.age)} ans</div>
